@@ -13,41 +13,34 @@
 
 > Virtualized, path-first file tree for SolidJS 2
 
-SolidJS 2 port of [`@pierre/trees`](https://trees.software). The model layer
-(path store, controller, focus, selection, search, rename, drag and drop, git
-status) is vendored from upstream; the view is a native Solid 2 rewrite of
-upstream's Preact `FileTreeView`, rendered into the light DOM, with upstream's
-visual styles shipped as an importable stylesheet.
+A SolidJS 2 port of [`@pierre/trees`](https://trees.software). The model layer
+comes from upstream. The view is a native Solid 2 rewrite that renders in the
+light DOM. Upstream visual styles ship as an optional stylesheet.
 
 ## Features
 
-- Virtualized rendering, built for large trees
-- Path-first model: feed it a list of paths, get a tree
+- Virtualized rendering for large trees
+- Path-first model: pass a list of paths to build a tree
 - Focus, multi-selection, and keyboard navigation
 - Built-in search, inline rename, and drag and drop
 - Git status decorations
 - Sticky folders and flattened empty directories
-- Custom icons, labels, header, and context menu (Solid JSX)
-- Upstream's visual styles, tokens, and layers, themable with Shiki/VS Code
-  themes
-- Light DOM only: style it with plain page CSS
+- Custom icons, labels, header, and context menu with Solid JSX
+- Shiki and VS Code theme support
+- Light DOM rendering: style the tree with plain CSS
 
 ## Users
 
 - [live-preview.inve.rs](https://live-preview.inve.rs 'live-preview')
   ([solid-markdown-wasm](https://github.com/zeon256/solid-markdown-wasm 'solid-markdown-wasm'))
-- Using this project and want your company/project here? Feel free to open a PR!
+- Using `solid-trees` in your project? Open a PR to add it here.
 
 ## Examples
 
-- **Playground (`./apps/playground`)**: Visit
-  [trees.inve.rs](https://trees.inve.rs 'playground') to see the deployed Astro
-  demo.
-- **Docs (`./apps/docs`)**: Visit
-  [trees.inve.rs/docs](https://trees.inve.rs/docs 'docs') for guide-first
-  documentation, adapted from
-  [upstream's docs](https://trees.software/docs 'upstream docs') and built with
-  Fumadocs on Astro.
+- **Playground (`apps/playground`)**: Live Astro demo at
+  [trees.inve.rs](https://trees.inve.rs 'playground').
+- **Docs (`apps/docs`)**: Guides and API reference at
+  [trees.inve.rs/docs](https://trees.inve.rs/docs 'docs').
 
 Run them locally from the repository root:
 
@@ -85,7 +78,7 @@ function Explorer() {
     <FileTree
       model={tree}
       style={{ height: '320px' }}
-      header={<strong>Files</strong>}
+      header={<strong>Files ({selected().length} selected)</strong>}
       renderContextMenu={(item, menu) => (
         <div role="menu">
           <button
@@ -103,54 +96,68 @@ function Explorer() {
 }
 ```
 
-- `createFileTree(options)` creates a `FileTreeModel` owned by the current
-  reactive owner (cleaned up on dispose). Options are read once; change state
-  through model methods (`add`, `move`, `remove`, `batch`, `resetPaths`,
-  `setGitStatus`, `applyGitStatusPatch`, `setIcons`, `setLabels`,
-  `setComposition`, `openSearch`, `startRenaming`, `scrollToPath`, ...).
-- Model getters (`getSelectedPaths`, `getFocusedPath`, `isSearchOpen`, ...)
-  track inside Solid scopes and always return current values imperatively.
-- `createFileTreeSelector(model, select, isEqual?)`,
-  `createFileTreeSelection(model)`, `createFileTreeSearch(model)` derive memos
-  from the model.
-- `<FileTree>` needs a bounded height. Swapping the `model` prop remounts the
-  view.
+Key behavior:
+
+- **Set a bounded height.** `<FileTree>` needs a fixed or bounded height to
+  virtualize rows.
+- **Update state through the model.** `createFileTree(options)` reads options
+  once and cleans up on dispose. Call model methods (such as `add`, `remove`,
+  `resetPaths`, or `startRenaming`) to change the tree.
+- **Read state reactively.** Model getters track inside Solid reactive scopes.
+  Use `createFileTreeSelection`, `createFileTreeSearch`, or
+  `createFileTreeSelector` for derived memos.
+- **Replacing the model remounts the view.** Passing a different `model` prop to
+  `<FileTree>` creates a new tree view.
+
+See [trees.inve.rs/docs](https://trees.inve.rs/docs 'docs') for the full API
+reference.
 
 ## Styling
+
+Import the default stylesheet to get upstream icons, colors, indent guides, and
+interaction states:
 
 ```ts
 import 'solid-trees/styles.css';
 ```
 
-The stylesheet is a port of upstream's `style.css`: the same `--trees-*` tokens,
-the same fallback chain (`--trees-*-override` → `--trees-theme-*` → default),
-colored file icons, git status colors, selection/focus/hover states, indent
-guides (the focused row's parent guide carries
-`data-item-guide-focused="true"`), sticky rows, search input, rename input, drag
-states, the context-menu trigger, and middle truncation of long names.
+This import is optional. `<FileTree>` injects the structural CSS needed for
+virtualization and text truncation automatically.
 
-- Scoping: every rule sits in `@scope ([data-file-tree-virtualized-root])`.
-  Header and context-menu content is excluded from the scope (it still inherits
-  color and font from the root).
-- Layers: `@layer solid-trees.structure, solid-trees.base, solid-trees.theme`.
-  `<FileTree>` injects `solid-trees.structure` itself (virtualizer layout, row
-  lanes, truncation mechanics), so trees work without the import; the import
-  adds `solid-trees.base`. `solid-trees.theme` is reserved for your theme rules.
-  Unlayered page CSS overrides every layer (it replaces upstream's `unsafeCSS`).
-- Page resets: the base layer starts with a reset for the tree's own controls,
-  so element rules from layers declared earlier (e.g. Tailwind's preflight in
-  `@layer base`) do not leak into rows. Rules in later layers or unlayered rules
-  still win; import `solid-trees/styles.css` after your reset or declare the
-  order up front (`@layer theme, base, components, utilities, solid-trees;`).
-- Color scheme: the root sets `color-scheme: light dark`, so colors follow the
-  OS preference. Pin it with `style={{ 'color-scheme': 'dark' }}` or CSS.
-- Tokens: set any `--trees-*-override` on the tree (`style`) or an ancestor.
-  Density (`--trees-item-height`, `--trees-density-override`) is set inline from
-  the `density` / `itemHeight` options.
+### CSS Layers and Scoping
 
-Shiki/VS Code themes map onto the `--trees-theme-*` tokens with
-`themeToTreeStyles` (uses `@pierre/theming`); the result is a Solid `style`
-object:
+All rules are scoped to `[data-file-tree-virtualized-root]`. Header and
+context-menu slots stay outside that scope, though they still inherit color and
+font.
+
+The stylesheet uses three CSS layers, in order:
+
+| Layer                   | Source                   | Purpose                                  |
+| ----------------------- | ------------------------ | ---------------------------------------- |
+| `solid-trees.structure` | Injected by `<FileTree>` | Virtualized layout and text truncation.  |
+| `solid-trees.base`      | `solid-trees/styles.css` | Default theme, icons, states, and reset. |
+| `solid-trees.theme`     | Your CSS                 | Custom theme overrides.                  |
+
+Unlayered page CSS overrides every layer.
+
+If you use a CSS reset (such as Tailwind Preflight), import
+`solid-trees/styles.css` after the reset, or declare your layer order first:
+
+```css
+@layer theme, base, components, utilities, solid-trees;
+```
+
+### Customization and Themes
+
+- **Color scheme**: The root sets `color-scheme: light dark` to follow the OS.
+  Pin a scheme with `style={{ 'color-scheme': 'dark' }}` or CSS.
+- **Tokens**: Set any `--trees-*-override` variable on `<FileTree>` or an
+  ancestor. The fallback order is `--trees-*-override` → `--trees-theme-*` →
+  default.
+- **Density**: Pass `density` or `itemHeight` to `createFileTree`. These options
+  set `--trees-density-override` and `--trees-item-height` inline.
+- **Shiki / VS Code themes**: Convert any Shiki or VS Code theme into a Solid
+  `style` object with `themeToTreeStyles`:
 
 ```tsx
 import dracula from '@shikijs/themes/dracula';
@@ -164,69 +171,55 @@ import { themeToTreeStyles } from 'solid-trees';
 
 ## Differences from `@pierre/trees`
 
-- No shadow DOM, custom element, SSR/hydration, or `unsafeCSS`; use page CSS.
-- Header and context-menu content are Solid JSX (`header`, `renderContextMenu`
-  props); `composition.contextMenu` keeps the behavior flags (`enabled`,
-  `triggerMode`, `buttonVisibility`) and `onOpen`/`onClose`.
-- The DOM keeps upstream's data attributes (`data-type="item"`,
-  `data-item-path`, `data-item-selected`, `data-item-focused`,
-  `data-item-git-status`, `data-item-section`, `data-file-tree-sticky-row`, ...)
-  and name markup (`MiddleTruncate` / `Truncate`), so upstream CSS ports over.
-- Each tree prefixes the symbol ids of its sprite sheet (built-in set plus
-  `icons.spriteSheet`) so several trees in one document never resolve each
-  other's icons; names a sheet does not define resolve document-wide.
-- The scrollbar gutter (`--trees-scrollbar-gutter-measured`) is measured once
-  per document, not per tree.
-- `themeToTreeStyles` returns CSS property names (`background-color`), not
-  React's camelCase.
+| Area                | `@pierre/trees`                                        | `solid-trees`                                                                                                 |
+| ------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| DOM and styling     | Shadow DOM, custom element, `unsafeCSS`, SSR/hydration | Light DOM only; style with plain page CSS; no SSR/hydration                                                   |
+| Slots               | Upstream slot API                                      | Solid JSX via `header` and `renderContextMenu` (`composition.contextMenu` keeps flags and `onOpen`/`onClose`) |
+| Markup              | Upstream `data-*` attributes and truncation markup     | Kept identical so upstream CSS ports over                                                                     |
+| SVG sprite IDs      | Unprefixed inside each shadow root                     | Prefixed per tree to avoid collisions in the light DOM; missing names resolve document-wide                   |
+| Scrollbar gutter    | Measured per tree                                      | Measured once per document (`--trees-scrollbar-gutter-measured`)                                              |
+| `themeToTreeStyles` | React camelCase (`backgroundColor`)                    | Standard CSS property names (`background-color`)                                                              |
 
 ## Security
 
-To report a security vulnerability, **please do not open a public GitHub
-issue**. Email <me+security@inve.rs> instead. For the supported versions, scope,
-and supply chain hardening, see [SECURITY.md](./SECURITY.md).
+Do not open a public GitHub issue for security vulnerabilities. Email
+<me+security@inve.rs> instead. See [SECURITY.md](./SECURITY.md) for supported
+versions, scope, and supply-chain details.
 
 ## Compiling From Source
 
-You will need [Node.js](https://nodejs.org/ 'nodejs') and
+Install [Node.js](https://nodejs.org/ 'nodejs') and
 [pnpm](https://pnpm.io/ 'pnpm').
 
-| Path                   | Contents                                                    |
-| ---------------------- | ----------------------------------------------------------- |
-| `packages/path-store`  | Upstream `@pierre/path-store`, vendored verbatim (private). |
-| `packages/solid-trees` | The library: model, Solid view, primitives.                 |
-| `apps/playground`      | Astro demo site (`pnpm dev`).                               |
-| `apps/docs`            | Fumadocs + Astro docs site (`pnpm dev:docs`).               |
+| Path                   | Contents                                         |
+| ---------------------- | ------------------------------------------------ |
+| `packages/path-store`  | Vendored `@pierre/path-store` (private package). |
+| `packages/solid-trees` | Core library: model, Solid view, and primitives. |
+| `apps/playground`      | Astro demo app (`pnpm dev`).                     |
+| `apps/docs`            | Fumadocs and Astro docs site (`pnpm dev:docs`).  |
 
 ```bash
 pnpm install
-pnpm dev        # playground on http://localhost:4321
-pnpm dev:docs   # docs on http://localhost:4322/docs
+pnpm dev        # playground at http://localhost:4321
+pnpm dev:docs   # docs at http://localhost:4322/docs
 pnpm test       # vitest + jsdom
 pnpm typecheck
-pnpm build      # library to packages/solid-trees/dist, apps to apps/*/dist
+pnpm build      # builds library and apps to dist/
 ```
-
-Pushes to `main` publish `solid-trees` to npm via semantic-release (version from
-Conventional Commits, tags `vX.Y.Z`) and deploy the playground to
-[trees.inve.rs](https://trees.inve.rs) and the docs to
-[trees.inve.rs/docs](https://trees.inve.rs/docs). The published package is the
-built `dist/` with `@solid-trees/path-store` bundled in, assembled by
-`pnpm release:pack` into `release-package/`; publish manually from there with
-`npm publish`, not from the workspace root or `packages/solid-trees`.
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `pnpm lint`, `pnpm format:check`,
-`pnpm typecheck`, and `pnpm test` before opening a PR, and use
-[Conventional Commits](https://www.conventionalcommits.org/ 'conventional commits')
-since versions are derived from them.
+Issues and pull requests are welcome. Before you open a PR:
+
+1. Run `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, and `pnpm test`.
+2. Use
+   [Conventional Commits](https://www.conventionalcommits.org/ 'conventional commits')
+   for commit messages.
 
 ## Support This Project
 
-If you find `solid-trees` useful and would like to support its development, you
-can consider making a donation on wise. Your contribution helps ensure continued
-maintenance and improvements.
+If `solid-trees` helps your work, you can support maintenance with a donation on
+Wise.
 
 <img src="./@budisyahiddinb-wisetag.png" width="150">
 
